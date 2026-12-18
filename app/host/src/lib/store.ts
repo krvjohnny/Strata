@@ -131,6 +131,14 @@ export interface AppState {
   /** Governs anonymous usage reporting. Nothing is sent in this build; the
    *  choice is recorded so a version that does offer it starts from it. */
   shareTelemetry: boolean;
+  /** Custom accent colour chosen by the person (hex). '' = the built-in palette. */
+  accent: string;
+  /** Chat background image as a data URL. '' = none. */
+  chatBackground: string;
+  /** Average luminance (0..1) of the background image, so chat text can invert to stay readable. undefined = not measured yet. */
+  chatBgLum?: number;
+  /** Background blur radius in px (0..24). 0 = sharp. */
+  chatBlur: number;
   paletteOpen: boolean;
   shortcutsOpen: boolean;
   settingsSection: 'Appearance' | 'Models' | 'Context and memory' | 'Tools' | 'Storage' | 'Engine' | 'About';
@@ -224,6 +232,14 @@ export interface Prefs {
   /** Governs anonymous usage reporting. Nothing is sent in this build; the
    *  choice is recorded so a version that does offer it starts from it. */
   shareTelemetry: boolean;
+  /** Custom accent colour (hex). '' or absent = the built-in palette. */
+  accent?: string;
+  /** Chat background image as a data URL. '' or absent = none. */
+  chatBackground?: string;
+  /** Background blur radius in px. */
+  chatBlur?: number;
+  /** Average luminance (0..1) of the background image, cached so the text inversion applies on the first paint without recomputing. */
+  chatBgLum?: number;
 }
 
 /** What a new conversation starts with, before the person changes it in that chat's own composer.
@@ -352,6 +368,10 @@ function loadPrefs(): Prefs {
         replyWidth: validReplyWidth(parsed.replyWidth),
         chatDefaults: validChatDefaults(parsed.chatDefaults),
         transparency: linuxTransparency(parsed.transparency === 'opaque' ? 'opaque' : 'translucent'),
+        accent: typeof parsed.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.accent.trim()) ? parsed.accent.trim() : '',
+        chatBackground: typeof parsed.chatBackground === 'string' && parsed.chatBackground.startsWith('data:image/') ? parsed.chatBackground : '',
+        chatBlur: Number.isFinite(Number(parsed.chatBlur)) ? Math.max(0, Math.min(24, Math.round(Number(parsed.chatBlur)))) : 0,
+        chatBgLum: typeof parsed.chatBgLum === 'number' && Number.isFinite(parsed.chatBgLum) && parsed.chatBgLum >= 0 && parsed.chatBgLum <= 1 ? parsed.chatBgLum : undefined,
       };
     } catch {
       /* fall through to the next key */
@@ -386,6 +406,10 @@ let state: AppState = {
   connection: 'connecting',
   shareTelemetry: prefs.shareTelemetry,
   theme: prefs.theme,
+  accent: prefs.accent ?? '',
+  chatBackground: prefs.chatBackground ?? '',
+  chatBgLum: prefs.chatBgLum,
+  chatBlur: prefs.chatBlur ?? 0,
   contrast: prefs.contrast,
   rail: prefs.rail,
   focus: prefs.focus,
@@ -632,6 +656,160 @@ function applyPrefs() {
   // "translucent" is the default, so the attribute only appears when it is off.
   if (state.transparency === 'opaque') root.dataset.transparency = 'opaque';
   else delete root.dataset.transparency;
+
+  applyUserTheme();
+}
+
+/* ---- custom accent colour and chat background ----------------------------
+ * The person can pick an accent colour and a chat background image. Both are applied by
+ * injecting one <style> that overrides the accent tokens (the kit re-declares them in
+ * app.css with higher specificity, so the override uses !important) and sets
+ * --st-chat-image on :root. Removing the style restores the built-in look exactly.
+ * Everything is derived from one hex so the whole ramp (hover, text, tint, ink, surface
+ * ink) stays consistent in both the light and the dark theme. */
+
+const USER_THEME_STYLE_ID = 'strata-user-theme';
+
+function hexToRgb(hex: string): [number, number, number] | null {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function rgbToHex(r: number, g: number, b: number): string {
+  const c = (v: number) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0');
+  return `#${c(r)}${c(g)}${c(b)}`;
+}
+/** Blend `hex` toward `target` by `amount` (0..1). */
+function mixHex(hex: string, target: [number, number, number], amount: number): string {
+  const a = hexToRgb(hex) ?? [16, 185, 129];
+  return rgbToHex(a[0] + (target[0] - a[0]) * amount, a[1] + (target[1] - a[1]) * amount, a[2] + (target[2] - a[2]) * amount);
+}
+/** Relative luminance (0..1): picks readable ink and keeps a dark accent visible on a dark background. */
+function relLum(hex: string): number {
+  const [r, g, b] = hexToRgb(hex) ?? [0, 0, 0];
+  const lin = (v: number) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/** Build the accent-token overrides for one base colour, for the light and the dark ramp. */
+function accentOverrideCss(hex: string): string {
+  const base = hex;
+  const lightHover = relLum(base) > 0.6 ? mixHex(base, [0, 0, 0], 0.15) : mixHex(base, [255, 255, 255], 0.12);
+  const lightText = mixHex(base, [0, 0, 0], 0.38);
+  const lightTint = mixHex(base, [255, 255, 255], 0.91);
+  const lightInk = relLum(base) > 0.35 ? mixHex(base, [0, 0, 0], 0.82) : '#ffffff';
+  const lightSurfaceInk = mixHex(base, [0, 0, 0], 0.48);
+  let darkAccent = base;
+  if (relLum(darkAccent) < 0.22) darkAccent = mixHex(darkAccent, [255, 255, 255], 0.35);
+  const darkHover = mixHex(darkAccent, [255, 255, 255], 0.16);
+  const darkText = mixHex(darkAccent, [255, 255, 255], 0.18);
+  const darkInk = mixHex(darkAccent, [0, 0, 0], 0.78);
+  const [dr, dg, db] = hexToRgb(darkAccent) ?? [52, 211, 153];
+  const darkTint = `rgba(${dr},${dg},${db},.14)`;
+  return ":root:not([data-theme='dark']){" +
+    `--st-accent:${base}!important;--st-accent-hover:${lightHover}!important;--st-accent-ink:${lightInk}!important;--st-accent-tint:${lightTint}!important;--st-accent-text:${lightText}!important;--st-accent-surface-ink:${lightSurfaceInk}!important;}` +
+    "[data-theme='dark']{" +
+    `--st-accent:${darkAccent}!important;--st-accent-hover:${darkHover}!important;--st-accent-ink:${darkInk}!important;--st-accent-tint:${darkTint}!important;--st-accent-text:${darkText}!important;}`;
+}
+
+/** The chat background lives on its own absolutely-positioned layer (`.chatcol::before`) so it can be
+ *  blurred without blurring the text on top of it. `.chatcol` gets `isolation:isolate` to create a
+ *  stacking context; the layer then sits at `z-index:-1` — above the window's opaque background but
+ *  below every message, the composer and the jump pill. */
+const CHAT_BG_LAYER_CSS =
+  '.chatcol{isolation:isolate}' +
+  '.chatcol::before{content:"";position:absolute;inset:0;background-image:var(--st-chat-image);' +
+  'background-size:cover;background-position:center;background-repeat:no-repeat;' +
+  'filter:blur(var(--st-chat-blur,0px));z-index:-1;pointer-events:none}';
+
+/** Average relative luminance (0..1) of an image data URL, sampled through a 24×24 canvas.
+ *  Resolves null when the picture cannot be decoded. */
+function computeImageLuminance(dataUrl: string): Promise<number | null> {
+  return new Promise((resolve) => {
+    if (typeof Image === 'undefined' || typeof document === 'undefined') { resolve(null); return; }
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 24; c.height = 24;
+        const ctx = c.getContext('2d');
+        if (!ctx) { resolve(null); return; }
+        ctx.drawImage(img, 0, 0, 24, 24);
+        const d = ctx.getImageData(0, 0, 24, 24).data;
+        const lin = (v: number) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+        let sum = 0;
+        for (let i = 0; i + 3 < d.length; i += 4) sum += 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
+        resolve(sum / (d.length / 4));
+      } catch { resolve(null); }
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
+}
+
+/** Keep transcript text readable over any picture: on a dark image the chat flips to light ink on dark
+ *  glass, on a light image it stays dark ink on light glass. Scoped to `.chat__inner`, so the composer and
+ *  the window chrome keep the person's theme; a soft text-shadow keeps prose legible on busy regions. */
+function chatContrastCss(dark: boolean): string {
+  const sel = dark ? "[data-chat-contrast='dark']" : "[data-chat-contrast='light']";
+  const tokens = dark
+    ? '--st-ink:#f1f5f9;--st-ink-soft:#dde5ef;--st-ink-muted:#a9b6c8;--st-surface:#1a2332;--st-surface-2:#232e40;--st-line:rgba(255,255,255,.16);--st-line-soft:rgba(255,255,255,.1);--st-hairline:rgba(255,255,255,.15);--st-hairline-strong:rgba(255,255,255,.24);'
+    : '--st-ink:#0f172a;--st-ink-soft:#243042;--st-ink-muted:#46536a;--st-surface:#f7f9fc;--st-surface-2:#e7ecf3;--st-line:#d0dbe7;--st-line-soft:#dde5ef;--st-hairline:rgba(15,23,42,.13);--st-hairline-strong:rgba(15,23,42,.22);';
+  const shadow = dark ? '0 1px 2px rgba(0,0,0,.5)' : '0 1px 1px rgba(255,255,255,.7)';
+  return `${sel} .chat__inner{${tokens}}` +
+    `${sel} .chat__inner :is(.st-bubble,.st-msg__meta,.response-stats){text-shadow:${shadow}}`;
+}
+
+/** Apply (or clear, when both are empty) the custom accent colour and chat background. Called from applyPrefs. */
+function applyUserTheme() {
+  if (typeof document === 'undefined') return;
+  // Headless test rigs hand the store a minimal document with no way to inject a <style>; there is
+  // nothing to apply there, so leave it alone rather than throwing on a missing DOM method.
+  if (typeof document.getElementById !== 'function' || typeof document.createElement !== 'function' || !document.head) return;
+  const root = document.documentElement;
+  const accent = (state.accent ?? '').trim();
+  const bg = state.chatBackground ?? '';
+  const blur = Number.isFinite(state.chatBlur) ? Math.max(0, Math.min(24, Math.round(state.chatBlur))) : 0;
+  let el = document.getElementById(USER_THEME_STYLE_ID) as HTMLStyleElement | null;
+  if (!accent && !bg) {
+    el?.remove();
+    root.style.removeProperty('--st-chat-image');
+    root.style.removeProperty('--st-chat-blur');
+    delete root.dataset.chatContrast;
+    return;
+  }
+  if (!el) {
+    el = document.createElement('style');
+    el.id = USER_THEME_STYLE_ID;
+    document.head.appendChild(el);
+  }
+  const parts: string[] = [];
+  if (accent && hexToRgb(accent)) parts.push(accentOverrideCss(accent));
+  if (bg) {
+    root.style.setProperty('--st-chat-image', `url("${bg}")`);
+    root.style.setProperty('--st-chat-blur', `${blur}px`);
+    parts.push(CHAT_BG_LAYER_CSS);
+    const lum = state.chatBgLum;
+    if (lum === undefined) {
+      // Not measured yet (right after a restart, or the picture just changed): paint it neutrally,
+      // then measure and re-apply so the text inverts to match. A data URL decodes in a few ms.
+      delete root.dataset.chatContrast;
+      void computeImageLuminance(bg).then((l) => {
+        if (l === null) return;
+        set({ chatBgLum: l });
+        applyUserTheme();
+      });
+    } else {
+      const dark = lum < 0.5;
+      root.dataset.chatContrast = dark ? 'dark' : 'light';
+      parts.push(chatContrastCss(dark));
+    }
+  } else {
+    root.style.removeProperty('--st-chat-image');
+    delete root.dataset.chatContrast;
+  }
+  el.textContent = parts.join('\n');
 }
 
 function savePrefs() {
@@ -661,6 +839,10 @@ function savePrefs() {
     whileBusy: state.whileBusy,
     chatDefaults: state.chatDefaults,
     shareTelemetry: state.shareTelemetry,
+    accent: state.accent || undefined,
+    chatBackground: state.chatBackground || undefined,
+    chatBlur: state.chatBlur || undefined,
+    chatBgLum: state.chatBgLum,
   };
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify(snapshot));
@@ -672,6 +854,25 @@ function savePrefs() {
 
 export function setTheme(theme: 'dark' | 'light' | 'system') {
   set({ theme });
+  savePrefs();
+}
+
+/** Set the custom accent colour (hex). '' restores the built-in palette. */
+export function setAccent(accent: string) {
+  set({ accent });
+  savePrefs();
+}
+
+/** Set the chat background image (data URL). '' removes it. The cached luminance is dropped so the
+ *  text inversion is recomputed for the new picture. */
+export function setChatBackground(chatBackground: string) {
+  set({ chatBackground, chatBgLum: undefined });
+  savePrefs();
+}
+
+/** Set the background blur radius in px (clamped 0..24). 0 = sharp. */
+export function setChatBlur(chatBlur: number) {
+  set({ chatBlur: Number.isFinite(chatBlur) ? Math.max(0, Math.min(24, Math.round(chatBlur))) : 0 });
   savePrefs();
 }
 
