@@ -1,4 +1,4 @@
-import { useRef, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { tr } from '../lib/i18n';
 import { Btn } from './ui';
 import { setAccent, setChatBackground, setChatBlur, useStore } from '../lib/store';
@@ -19,6 +19,12 @@ const PRESET_ACCENTS: { hex: string; label: string }[] = [
 export function AccentColorSetting() {
   const accent = useStore(s => s.accent);
   const current = (accent || '').toLowerCase();
+  const [hexDraft, setHexDraft] = useState('');
+  const commitHex = () => {
+    const m = /^#?([0-9a-fA-F]{6})$/.exec(hexDraft.trim());
+    if (m) setAccent('#' + m[1].toLowerCase());
+    setHexDraft('');
+  };
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
       {PRESET_ACCENTS.map(p => {
@@ -47,6 +53,23 @@ export function AccentColorSetting() {
         value={/^#[0-9a-f]{6}$/i.test(accent || '') ? accent : '#10b981'}
         onChange={e => setAccent(e.target.value)}
         style={{ width: 36, height: 28, border: '1px solid var(--st-line)', borderRadius: 8, background: 'var(--st-surface)', cursor: 'pointer', padding: 2 }}
+      />
+      <input
+        type="text"
+        aria-label={tr('Custom accent colour')}
+        title={tr('Custom colour')}
+        value={hexDraft || current}
+        placeholder="#10b981"
+        spellCheck={false}
+        autoComplete="off"
+        onChange={e => setHexDraft(e.target.value)}
+        onBlur={commitHex}
+        onKeyDown={e => { if (e.key === 'Enter') commitHex(); }}
+        style={{
+          width: 88, height: 28, border: '1px solid var(--st-line)', borderRadius: 8,
+          background: 'var(--st-surface)', color: 'var(--st-ink)', padding: '0 8px',
+          font: '12px ui-monospace, SFMono-Regular, Menlo, monospace',
+        }}
       />
       {accent ? <Btn size="sm" variant="ghost" onClick={() => setAccent('')}>{tr('Reset')}</Btn> : null}
     </div>
