@@ -692,9 +692,13 @@ function relLum(hex: string): number {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
-/** Build the accent-token overrides for one base colour, for the light and the dark ramp. */
+/** Build the theme overrides for one base colour — the accent ramp plus a tint of the neutral chrome
+ *  tokens (bg/surface/line) — for the light and the dark ramp, so the whole theme reads as that shade. */
 function accentOverrideCss(hex: string): string {
   const base = hex;
+  const [ar, ag, ab] = hexToRgb(base) ?? [16, 185, 129];
+  /** Tint a neutral token toward the chosen colour so the whole theme reads as that shade. */
+  const tintLight = (neutral: string, amount: number) => mixHex(neutral, [ar, ag, ab], amount);
   const lightHover = relLum(base) > 0.6 ? mixHex(base, [0, 0, 0], 0.15) : mixHex(base, [255, 255, 255], 0.12);
   const lightText = mixHex(base, [0, 0, 0], 0.38);
   const lightTint = mixHex(base, [255, 255, 255], 0.91);
@@ -707,10 +711,13 @@ function accentOverrideCss(hex: string): string {
   const darkInk = mixHex(darkAccent, [0, 0, 0], 0.78);
   const [dr, dg, db] = hexToRgb(darkAccent) ?? [52, 211, 153];
   const darkTint = `rgba(${dr},${dg},${db},.14)`;
+  const tintDark = (neutral: string, amount: number) => mixHex(neutral, [dr, dg, db], amount);
   return ":root:not([data-theme='dark']){" +
-    `--st-accent:${base}!important;--st-accent-hover:${lightHover}!important;--st-accent-ink:${lightInk}!important;--st-accent-tint:${lightTint}!important;--st-accent-text:${lightText}!important;--st-accent-surface-ink:${lightSurfaceInk}!important;}` +
+    `--st-accent:${base}!important;--st-accent-hover:${lightHover}!important;--st-accent-ink:${lightInk}!important;--st-accent-tint:${lightTint}!important;--st-accent-text:${lightText}!important;--st-accent-surface-ink:${lightSurfaceInk}!important;` +
+    `--st-bg:${tintLight('#e5ebf2', 0.24)}!important;--st-stage-bg:${tintLight('#f0f3f7', 0.19)}!important;--st-surface:${tintLight('#f7f9fc', 0.18)}!important;--st-surface-2:${tintLight('#e7ecf3', 0.26)}!important;--st-line:${tintLight('#d0dbe7', 0.38)}!important;--st-line-soft:${tintLight('#dde5ef', 0.32)}!important;}` +
     "[data-theme='dark']{" +
-    `--st-accent:${darkAccent}!important;--st-accent-hover:${darkHover}!important;--st-accent-ink:${darkInk}!important;--st-accent-tint:${darkTint}!important;--st-accent-text:${darkText}!important;}`;
+    `--st-accent:${darkAccent}!important;--st-accent-hover:${darkHover}!important;--st-accent-ink:${darkInk}!important;--st-accent-tint:${darkTint}!important;--st-accent-text:${darkText}!important;` +
+    `--st-bg:${tintDark('#070a0e', 0.24)}!important;--st-stage-bg:${tintDark('#0d1218', 0.20)}!important;--st-surface:${tintDark('#141b23', 0.26)}!important;--st-surface-2:${tintDark('#1b2430', 0.28)}!important;--st-line:${tintDark('#273240', 0.46)}!important;--st-line-soft:${tintDark('#1d2633', 0.38)}!important;}`;
 }
 
 /** The chat background lives on its own absolutely-positioned layer (`.chatcol::before`) so it can be
