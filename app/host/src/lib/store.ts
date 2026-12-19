@@ -26,6 +26,7 @@ import { PREVIEW_EXAMPLES, type PreviewArtifact } from './artifacts';
 import { lifecyclePolicy } from './lifecycle';
 import { newestServingState } from './serving-state';
 import { photoData, uploadChatPhotos, photoHistorySlots, pendingChatPhotos, takeChatPhotos, deleteStoredChatPhotos, dropChatPhotoQueue } from './chat-photos';
+import { saveChatBackgroundDataUrl, readChatBackgroundDataUrl, deleteChatBackgroundDataUrl } from './chat-bg-store';
 import { readHistoryPictures, lostPicturesNote } from './history-pictures';
 import { applyNativeEvent, nativeState } from './native';
 import { pictureStatus } from './pictures';
@@ -236,6 +237,9 @@ export interface Prefs {
   accent?: string;
   /** Chat background image as a data URL. '' or absent = none. */
   chatBackground?: string;
+  /** The picture is too large for this object and is kept in IndexedDB instead (chat-bg-store.ts);
+   *  at start the flag sends the store to read it back. */
+  chatBackgroundStored?: boolean;
   /** Background blur radius in px. */
   chatBlur?: number;
   /** Average luminance (0..1) of the background image, cached so the text inversion applies on the first paint without recomputing. */
@@ -370,6 +374,7 @@ function loadPrefs(): Prefs {
         transparency: linuxTransparency(parsed.transparency === 'opaque' ? 'opaque' : 'translucent'),
         accent: typeof parsed.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.accent.trim()) ? parsed.accent.trim() : '',
         chatBackground: typeof parsed.chatBackground === 'string' && parsed.chatBackground.startsWith('data:image/') ? parsed.chatBackground : '',
+        chatBackgroundStored: parsed.chatBackgroundStored === true,
         chatBlur: Number.isFinite(Number(parsed.chatBlur)) ? Math.max(0, Math.min(24, Math.round(Number(parsed.chatBlur)))) : 0,
         chatBgLum: typeof parsed.chatBgLum === 'number' && Number.isFinite(parsed.chatBgLum) && parsed.chatBgLum >= 0 && parsed.chatBgLum <= 1 ? parsed.chatBgLum : undefined,
       };
@@ -720,6 +725,43 @@ function accentOverrideCss(hex: string): string {
     `--st-bg:${tintDark('#070a0e', 0.24)}!important;--st-stage-bg:${tintDark('#0d1218', 0.20)}!important;--st-surface:${tintDark('#141b23', 0.26)}!important;--st-surface-2:${tintDark('#1b2430', 0.28)}!important;--st-line:${tintDark('#273240', 0.46)}!important;--st-line-soft:${tintDark('#1d2633', 0.38)}!important;}`;
 }
 
+/* ---- keeping the picture itself out of the way ----------------------------
+ * A phone photo is several megabytes and a data URL is a third larger than the file. Two limits bite:
+ *  - localStorage holds every preference together under a ~5 MB quota: a big picture does not fit
+ *    next to the rest, and one failed write used to take the whole save with it;
+ *  - Chromium silently refuses custom-property values of several megabytes, so a big data URL never
+ *    reached --st-chat-image and the background stayed invisible (small JPEGs slipped under it).
+ * The fix: a picture over the inline limit lives in IndexedDB (chat-bg-store.ts), and the picture is
+ * handed to CSS as a Blob URL — one short `blob:` string per picture, whatever its size. */
+const CHAT_BG_INLINE_LIMIT = 1_500_000;
+/** The data URL currently kept in IndexedDB ('' = the store is believed empty), so re-saving an
+ *  unchanged picture is skipped and cleanup knows when there is something to delete. */
+let chatBackgroundInIdb = '';
+
+/** Convert a data URL to a Blob URL once per picture; the object URL of the previous picture is
+ *  revoked. A value that is not a data URL, or a rig without Blob support, passes through. */
+let chatBgObjectUrl = '';
+let chatBgObjectUrlFor = '';
+function chatBackgroundCssUrl(bg: string): string {
+  if (!bg.startsWith('data:')) return bg;
+  if (bg === chatBgObjectUrlFor && chatBgObjectUrl) return chatBgObjectUrl;
+  try {
+    const comma = bg.indexOf(',');
+    if (comma < 0) return bg;
+    const mime = /^data:([^;,]+)/.exec(bg.slice(0, comma))?.[1] ?? 'image/png';
+    const binary = atob(bg.slice(comma + 1));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    if (chatBgObjectUrl) URL.revokeObjectURL(chatBgObjectUrl);
+    chatBgObjectUrl = url;
+    chatBgObjectUrlFor = bg;
+    return url;
+  } catch {
+    return bg;
+  }
+}
+
 /** The chat background lives on its own absolutely-positioned layer (`.chatcol::before`) so it can be
  *  blurred without blurring the text on top of it. `.chatcol` gets `isolation:isolate` to create a
  *  stacking context; the layer then sits at `z-index:-1` — above the window's opaque background but
@@ -794,7 +836,7 @@ function applyUserTheme() {
   const parts: string[] = [];
   if (accent && hexToRgb(accent)) parts.push(accentOverrideCss(accent));
   if (bg) {
-    root.style.setProperty('--st-chat-image', `url("${bg}")`);
+    root.style.setProperty('--st-chat-image', `url("${chatBackgroundCssUrl(bg)}")`);
     root.style.setProperty('--st-chat-blur', `${blur}px`);
     parts.push(CHAT_BG_LAYER_CSS);
     const lum = state.chatBgLum;
@@ -820,6 +862,8 @@ function applyUserTheme() {
 }
 
 function savePrefs() {
+  const bg = state.chatBackground || '';
+  const bgTooLarge = bg.length > CHAT_BG_INLINE_LIMIT;
   const snapshot: Prefs = {
     sizeDefaults: SIZE_DEFAULTS_VERSION,
     language: state.language,
@@ -847,16 +891,46 @@ function savePrefs() {
     chatDefaults: state.chatDefaults,
     shareTelemetry: state.shareTelemetry,
     accent: state.accent || undefined,
-    chatBackground: state.chatBackground || undefined,
+    chatBackground: bg && !bgTooLarge ? bg : undefined,
+    chatBackgroundStored: bgTooLarge || undefined,
     chatBlur: state.chatBlur || undefined,
     chatBgLum: state.chatBgLum,
   };
-  try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(snapshot));
-  } catch {
-    /* a full quota must not break the UI */
+  // A picture too large to sit inline lives in IndexedDB; keep that copy in sync so replacing or
+  // removing the background cleans the store up, and re-saving an unchanged picture is skipped.
+  if (bg && bgTooLarge) {
+    if (chatBackgroundInIdb !== bg) {
+      chatBackgroundInIdb = bg;
+      void saveChatBackgroundDataUrl(bg).catch(() => { /* the picture stays in memory for this run */ });
+    }
+  } else if (chatBackgroundInIdb) {
+    chatBackgroundInIdb = '';
+    void deleteChatBackgroundDataUrl().catch(() => { /* nothing left to clean */ });
+  }
+  if (!writePrefsSnapshot(snapshot) && bg) {
+    // The quota is full (other data, or the inline picture): save everything except the picture and
+    // hand the picture to IndexedDB so nothing is lost. If even that write fails, drop the marker —
+    // the rest of the preferences matter more than the background.
+    if (writePrefsSnapshot({ ...snapshot, chatBackground: undefined, chatBackgroundStored: true })) {
+      if (chatBackgroundInIdb !== bg) {
+        chatBackgroundInIdb = bg;
+        void saveChatBackgroundDataUrl(bg).catch(() => { /* the picture stays in memory for this run */ });
+      }
+    } else {
+      writePrefsSnapshot({ ...snapshot, chatBackground: undefined, chatBackgroundStored: undefined });
+    }
   }
   applyPrefs();
+}
+
+/** Write the preference object; false when the storage quota refused it. */
+function writePrefsSnapshot(snapshot: Prefs): boolean {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(snapshot));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function setTheme(theme: 'dark' | 'light' | 'system') {
@@ -875,6 +949,21 @@ export function setAccent(accent: string) {
 export function setChatBackground(chatBackground: string) {
   set({ chatBackground, chatBgLum: undefined });
   savePrefs();
+}
+
+/** A background too large for localStorage was kept in IndexedDB (chat-bg-store.ts): read it back
+ *  once at start and apply it. The cached luminance travels with the preferences, so the text
+ *  inversion is already right when the picture arrives. */
+if (typeof indexedDB !== 'undefined' && prefs.chatBackgroundStored === true && !(prefs.chatBackground ?? '')) {
+  void readChatBackgroundDataUrl()
+    .then((data) => {
+      if (typeof data === 'string' && data.startsWith('data:image/') && !(state.chatBackground ?? '')) {
+        chatBackgroundInIdb = data;
+        set({ chatBackground: data });
+        applyPrefs();
+      }
+    })
+    .catch(() => { /* the picture is gone; the background stays off */ });
 }
 
 /** Set the background blur radius in px (clamped 0..24). 0 = sharp. */
