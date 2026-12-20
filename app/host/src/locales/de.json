@@ -3710,5 +3710,9 @@
   "s9315": "Rosa",
   "s9316": "Rot",
   "s9317": "Orange",
-  "s9318": "Türkis"
+  "s9318": "Türkis",
+  "s9319": "Transparenz der Oberfläche",
+  "s9320": "Transparenz des Chat-Hintergrunds",
+  "s9321": "Wie durchsichtig Menüs, Panels und Pop-ups sind. 0% behält das aktuelle Aussehen; wirkt nur im Modus „Transparent“.",
+  "s9322": "Wie durchsichtig das Hintergrundbild des Chats ist. 0% lässt es voll sichtbar; der Desktop scheint durch, während es verblassen."
 }

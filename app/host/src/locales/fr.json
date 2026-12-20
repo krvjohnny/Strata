@@ -3710,5 +3710,9 @@
   "s9315": "Rose",
   "s9316": "Rouge",
   "s9317": "Orange",
-  "s9318": "Turquoise"
+  "s9318": "Turquoise",
+  "s9319": "Transparence de l'interface",
+  "s9320": "Transparence de l'arrière-plan du chat",
+  "s9321": "Le degré de transparence des menus, panneaux et fenêtres popup. 0% conserve l'apparence actuelle ; ne concerne que le mode Translucide.",
+  "s9322": "Le degré de transparence de l'image d'arrière-plan du chat. 0% la laisse pleinement visible ; le bureau apparaît à mesure qu'elle s'estompe."
 }

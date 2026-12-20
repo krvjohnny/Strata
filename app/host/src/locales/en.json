@@ -3710,5 +3710,9 @@
   "s9315": "Pink",
   "s9316": "Red",
   "s9317": "Orange",
-  "s9318": "Teal"
+  "s9318": "Teal",
+  "s9319": "Interface transparency",
+  "s9320": "Chat background transparency",
+  "s9321": "How see-through menus, panels and pop-ups are. 0% keeps the current look; only Translucent mode is affected.",
+  "s9322": "How see-through the chat background picture is. 0% keeps it fully visible; the desktop shows through as it fades."
 }

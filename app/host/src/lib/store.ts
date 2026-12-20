@@ -140,6 +140,10 @@ export interface AppState {
   chatBgLum?: number;
   /** Background blur radius in px (0..24). 0 = sharp. */
   chatBlur: number;
+  /** How see-through the chat background picture is, in percent (0..100). 0 = fully visible. */
+  chatBgOpacity?: number;
+  /** How see-through the interface glass is, in percent (0..100). 0 = the built-in look. */
+  uiTransparency?: number;
   paletteOpen: boolean;
   shortcutsOpen: boolean;
   settingsSection: 'Appearance' | 'Models' | 'Context and memory' | 'Tools' | 'Storage' | 'Engine' | 'About';
@@ -242,6 +246,8 @@ export interface Prefs {
   chatBackgroundStored?: boolean;
   /** Background blur radius in px. */
   chatBlur?: number;
+  chatBgOpacity?: number;
+  uiTransparency?: number;
   /** Average luminance (0..1) of the background image, cached so the text inversion applies on the first paint without recomputing. */
   chatBgLum?: number;
 }
@@ -376,6 +382,8 @@ function loadPrefs(): Prefs {
         chatBackground: typeof parsed.chatBackground === 'string' && parsed.chatBackground.startsWith('data:image/') ? parsed.chatBackground : '',
         chatBackgroundStored: parsed.chatBackgroundStored === true,
         chatBlur: Number.isFinite(Number(parsed.chatBlur)) ? Math.max(0, Math.min(24, Math.round(Number(parsed.chatBlur)))) : 0,
+        chatBgOpacity: Number.isFinite(Number(parsed.chatBgOpacity)) ? Math.max(0, Math.min(100, Math.round(Number(parsed.chatBgOpacity)))) : 0,
+        uiTransparency: Number.isFinite(Number(parsed.uiTransparency)) ? Math.max(0, Math.min(100, Math.round(Number(parsed.uiTransparency)))) : 0,
         chatBgLum: typeof parsed.chatBgLum === 'number' && Number.isFinite(parsed.chatBgLum) && parsed.chatBgLum >= 0 && parsed.chatBgLum <= 1 ? parsed.chatBgLum : undefined,
       };
     } catch {
@@ -415,6 +423,8 @@ let state: AppState = {
   chatBackground: prefs.chatBackground ?? '',
   chatBgLum: prefs.chatBgLum,
   chatBlur: prefs.chatBlur ?? 0,
+  chatBgOpacity: prefs.chatBgOpacity ?? 0,
+  uiTransparency: prefs.uiTransparency ?? 0,
   contrast: prefs.contrast,
   rail: prefs.rail,
   focus: prefs.focus,
@@ -662,6 +672,16 @@ function applyPrefs() {
   if (state.transparency === 'opaque') root.dataset.transparency = 'opaque';
   else delete root.dataset.transparency;
 
+  // The two transparency sliders: --st-ui-glass scales every glass alpha and every base background in the
+  // stylesheets (1 = the built-in look, 0 = fully see-through menus) and --st-chat-opacity fades the chat
+  // background picture (1 = fully visible). Both default to 1, so with the sliders at 0% the page is
+  // unchanged. The interface slider ramps on a smoothstep curve (t*t*(3-2t)): gentle at both ends and
+  // steepest in the middle, so transparency grows gradually instead of jumping ahead of the slider.
+  const uiT = Math.max(0, Math.min(1, (state.uiTransparency ?? 0) / 100));
+  root.style.setProperty('--st-ui-glass', String(1 - uiT * uiT * (3 - 2 * uiT)));
+  const chatT = Math.max(0, Math.min(1, (state.chatBgOpacity ?? 0) / 100));
+  root.style.setProperty('--st-chat-opacity', String(1 - chatT));
+
   applyUserTheme();
 }
 
@@ -770,7 +790,7 @@ const CHAT_BG_LAYER_CSS =
   '.chatcol{isolation:isolate}' +
   '.chatcol::before{content:"";position:absolute;inset:0;background-image:var(--st-chat-image);' +
   'background-size:cover;background-position:center;background-repeat:no-repeat;' +
-  'filter:blur(var(--st-chat-blur,0px));z-index:-1;pointer-events:none}';
+  'filter:blur(var(--st-chat-blur,0px));opacity:var(--st-chat-opacity,1);z-index:-1;pointer-events:none}';
 
 /** Average relative luminance (0..1) of an image data URL, sampled through a 24×24 canvas.
  *  Resolves null when the picture cannot be decoded. */
@@ -894,6 +914,8 @@ function savePrefs() {
     chatBackground: bg && !bgTooLarge ? bg : undefined,
     chatBackgroundStored: bgTooLarge || undefined,
     chatBlur: state.chatBlur || undefined,
+    chatBgOpacity: state.chatBgOpacity || undefined,
+    uiTransparency: state.uiTransparency || undefined,
     chatBgLum: state.chatBgLum,
   };
   // A picture too large to sit inline lives in IndexedDB; keep that copy in sync so replacing or
@@ -969,6 +991,16 @@ if (typeof indexedDB !== 'undefined' && prefs.chatBackgroundStored === true && !
 /** Set the background blur radius in px (clamped 0..24). 0 = sharp. */
 export function setChatBlur(chatBlur: number) {
   set({ chatBlur: Number.isFinite(chatBlur) ? Math.max(0, Math.min(24, Math.round(chatBlur))) : 0 });
+  savePrefs();
+}
+/** How see-through the chat background picture is, in percent (clamped 0..100). 0 = fully visible. */
+export function setChatBgOpacity(chatBgOpacity: number) {
+  set({ chatBgOpacity: Number.isFinite(chatBgOpacity) ? Math.max(0, Math.min(100, Math.round(chatBgOpacity))) : 0 });
+  savePrefs();
+}
+/** How see-through the interface glass is, in percent (clamped 0..100). 0 = the built-in look. */
+export function setUiTransparency(uiTransparency: number) {
+  set({ uiTransparency: Number.isFinite(uiTransparency) ? Math.max(0, Math.min(100, Math.round(uiTransparency))) : 0 });
   savePrefs();
 }
 

@@ -3710,5 +3710,9 @@
   "s9315": "Rosa",
   "s9316": "Vermelho",
   "s9317": "Laranja",
-  "s9318": "Turquesa"
+  "s9318": "Turquesa",
+  "s9319": "Transparência da interface",
+  "s9320": "Transparência do fundo do chat",
+  "s9321": "O quanto menus, painéis e janelas popup são transparentes. 0% mantém o visual atual; afeta apenas o modo Translúcido.",
+  "s9322": "O quanto a imagem de fundo do chat é transparente. 0% a mantém totalmente visível; a área de trabalho aparece conforme ela desvanece."
 }

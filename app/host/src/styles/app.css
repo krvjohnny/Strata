@@ -941,6 +941,16 @@ body,
   height: 100%;
 }
 
+/* Translucent (the default) lets the desktop show: the page's own base backgrounds fade with the interface
+   transparency slider (--st-ui-glass, set by the store: 1 = the built-in opaque base, 0 = fully see-through)
+   so the transparent window reaches the person's desktop instead of a flat colour. At 0% every mix is 100%
+   and each surface is exactly the flat colour it was before. The body colour, the ambient wash and the .main
+   stage card (the margin around the chat window) scale together, so no area is left without its base
+   background until the person asks for transparency. Opaque keeps every flat colour, unchanged. */
+:root:not([data-transparency='opaque']) {
+  background: color-mix(in srgb, var(--st-bg) calc(100% * var(--st-ui-glass, 1)), transparent);
+}
+
 body {
   margin: 0;
   overflow: hidden;

@@ -78,16 +78,44 @@ fn open_helper_window(app: &tauri::AppHandle, port: u16, session_id: &str, helpe
         .append_pair("helperId", helper_id);
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title(title)
+        // The window is transparent so the page's base background (removed in Translucent mode, app.css) lets
+        // the desktop show through instead of a flat colour; Opaque mode paints over it, unchanged.
+        .transparent(true)
         .inner_size(680.0, 760.0)
         .min_inner_size(420.0, 360.0);
     // Same browser arguments as the main window (see WEBVIEW_BROWSER_ARGS): the helper shows the same page, so its
     // microphone has to work the same way, and webviews that share a data directory must share their arguments.
     #[cfg(windows)]
     let builder = builder.additional_browser_args(WEBVIEW_BROWSER_ARGS);
-    builder
-        .build()
-        .map_err(|e| e.to_string())?;
+    let window = builder.build().map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    set_acrylic_backdrop(&window);
     Ok(())
+}
+
+/// Windows 11: ask the compositor for an acrylic backdrop behind the window. The page's own
+/// backdrop-filter cannot blur what sits behind a transparent window — the desktop lives outside the
+/// webview — so the matte frost over the desktop comes from the system backdrop instead. Older Windows
+/// builds fail attribute 38 and keep the plain transparent window; Opaque mode paints its own base over
+/// whatever is behind, unchanged.
+#[cfg(windows)]
+fn set_acrylic_backdrop(window: &tauri::WebviewWindow) {
+    extern "system" {
+        fn DwmSetWindowAttribute(hwnd: *mut std::ffi::c_void, attr: u32, pv: *const u32, cb: u32) -> i32;
+    }
+    const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
+    const DWMSBT_TRANSIENTWINDOW: u32 = 3; // acrylic: frosted glass, the desktop shows through it blurred
+    if let Ok(hwnd) = window.hwnd() {
+        let value = DWMSBT_TRANSIENTWINDOW;
+        unsafe {
+            DwmSetWindowAttribute(
+                hwnd.0 as *mut std::ffi::c_void,
+                DWMWA_SYSTEMBACKDROP_TYPE,
+                &value as *const u32,
+                std::mem::size_of::<u32>() as u32,
+            );
+        }
+    }
 }
 
 /// The kill-on-close Job Object that holds everything this app starts (Windows). Its only handle is this process's,
@@ -1158,7 +1186,11 @@ const WEBVIEW_BROWSER_ARGS: &str =
 fn open_window(app: &tauri::App, port: u16, shell_token: &str) -> Result<(), Box<dyn std::error::Error>> {
     let origin = format!("http://127.0.0.1:{port}");
     let url = origin.parse().expect("a valid loopback URL");
-    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url)).title("Strata").inner_size(1440.0, 920.0).min_inner_size(900.0, 600.0)
+    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url)).title("Strata")
+        // The window is transparent so the page's base background (removed in Translucent mode, app.css) lets
+        // the desktop show through instead of a flat colour; Opaque mode paints over it, unchanged.
+        .transparent(true)
+        .inner_size(1440.0, 920.0).min_inner_size(900.0, 600.0)
         .devtools(devtools_wanted(std::env::var("STRATA_DEVTOOLS").ok().as_deref()));
     // Dropping pictures on the chat (QA report 1, item 4). Windows: the shell's own file-drop handler is off, because with it on the system hands
     // the dropped file to the shell and the page never sees it; with it off the page gets ordinary drag and drop events (app/host DropZone), as
@@ -1179,6 +1211,8 @@ fn open_window(app: &tauri::App, port: u16, shell_token: &str) -> Result<(), Box
     );
     #[cfg_attr(windows, allow(unused_variables))]
     let window = builder.build()?;
+    #[cfg(windows)]
+    set_acrylic_backdrop(&window);
     #[cfg(not(windows))]
     {
         let target = window.clone();

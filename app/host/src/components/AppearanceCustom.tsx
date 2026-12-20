@@ -1,7 +1,7 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { tr } from '../lib/i18n';
 import { Btn } from './ui';
-import { setAccent, setChatBackground, setChatBlur, useStore } from '../lib/store';
+import { setAccent, setChatBackground, setChatBlur, setChatBgOpacity, setUiTransparency, useStore } from '../lib/store';
 
 /** Preset accent colours; the first one matches the built-in default green. */
 const PRESET_ACCENTS: { hex: string; label: string }[] = [
@@ -118,6 +118,52 @@ export function ChatBlurSetting() {
         style={{ flex: '1 1 auto', minWidth: 120 }}
       />
       <output style={{ minWidth: 46, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{tr(blur)}{tr(' px')}</output>
+    </div>
+  );
+}
+
+/** Chat background transparency: fade the picture towards whatever is behind it (the desktop in Translucent
+ *  mode). 0% keeps it fully visible, like the built-in look. Disabled while no picture is set. */
+export function ChatBgOpacitySetting() {
+  const bg = useStore(s => s.chatBackground);
+  const value = useStore(s => s.chatBgOpacity ?? 0);
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <input
+        type="range"
+        className="st-slider"
+        min={0}
+        max={100}
+        step={1}
+        aria-label={tr('Chat background transparency')}
+        value={value}
+        disabled={!bg}
+        onChange={e => setChatBgOpacity(Number(e.target.value))}
+        style={{ flex: '1 1 auto', minWidth: 120 }}
+      />
+      <output style={{ minWidth: 46, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{value}%</output>
+    </div>
+  );
+}
+
+/** Interface transparency: how see-through menus, panels and pop-ups are. 0% keeps the built-in glass look;
+ *  only Translucent mode has glass to scale, so Opaque mode is unaffected. */
+export function UiTransparencySetting() {
+  const value = useStore(s => s.uiTransparency ?? 0);
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <input
+        type="range"
+        className="st-slider"
+        min={0}
+        max={100}
+        step={1}
+        aria-label={tr('Interface transparency')}
+        value={value}
+        onChange={e => setUiTransparency(Number(e.target.value))}
+        style={{ flex: '1 1 auto', minWidth: 120 }}
+      />
+      <output style={{ minWidth: 46, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{value}%</output>
     </div>
   );
 }
