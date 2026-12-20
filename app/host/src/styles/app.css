@@ -941,46 +941,15 @@ body,
   height: 100%;
 }
 
-/* Translucent (the default) lets the desktop show: the page's own base backgrounds fade with --st-ui-glass
-   (set by the store: 1 = the built-in opaque base, 0 = fully see-through). At 0% every mix is 100% and each
-   surface is exactly the flat colour it was before. Opaque keeps every flat colour, unchanged.
-   With a chat background picture set (data-chat-bg), the base colour and its ambient wash move to the masked
-   layer below: it keeps covering the whole window EXCEPT the chat column, so the picture fades straight to
-   the desktop on its own slider and no base colour sits behind it. Every other area — the margin around the
-   chat window, the menus, the panels — keeps its base background as before. */
+/* Translucent (the default) lets the desktop show: the page's own base backgrounds fade with --st-ui-glass,
+   set by the store (1 = the built-in opaque base, 0 = fully see-through) so the transparent window reaches
+   the person's desktop instead of a flat colour. At 0% every mix is 100% and each surface is exactly the
+   flat colour it was before. The body colour, the ambient wash and the .main stage card (the margin around
+   the chat window) scale together, so no area is left without its base background until the person asks for
+   transparency — the chat background picture included, so every region of the interface fades in step and
+   none of them looks more transparent than the rest. Opaque keeps every flat colour, unchanged. */
 :root:not([data-transparency='opaque']) {
   background: color-mix(in srgb, var(--st-bg) calc(100% * var(--st-ui-glass, 1)), transparent);
-}
-
-:root[data-chat-bg]:not([data-transparency='opaque']),
-:root[data-chat-bg]:not([data-transparency='opaque']) body {
-  background: none;
-}
-
-:root[data-chat-bg]:not([data-transparency='opaque']) body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background: color-mix(in srgb, var(--st-bg) calc(100% * var(--st-ui-glass, 1)), transparent);
-  /* Everything except the chat column keeps the base; the hole follows the conversation column
-     (App.tsx keeps --st-hole-* on its live rectangle), so the chat column shows what is
-     behind the window. Without a picture the hole collapses to nothing. */
-  clip-path: polygon(evenodd,
-    0 0, 100% 0, 100% 100%, 0 100%,
-    var(--st-hole-l, 0) var(--st-hole-t, 0),
-    var(--st-hole-l, 0) var(--st-hole-b, 0),
-    var(--st-hole-r, 0) var(--st-hole-b, 0),
-    var(--st-hole-r, 0) var(--st-hole-t, 0));
-}
-
-@media (prefers-reduced-transparency: no-preference) {
-  :root[data-chat-bg]:not([data-transparency='opaque']) body::before {
-    background-image:
-      radial-gradient(64% 58% at 6% 8%, color-mix(in srgb, var(--st-ambient-warm) calc(100% * var(--st-ui-glass, 1)), transparent), transparent 68%),
-      radial-gradient(56% 54% at 4% 92%, color-mix(in srgb, var(--st-ambient-cool) calc(100% * var(--st-ui-glass, 1)), transparent), transparent 66%),
-      radial-gradient(52% 48% at 94% 10%, color-mix(in srgb, var(--st-ambient-pearl) calc(100% * var(--st-ui-glass, 1)), transparent), transparent 64%);
-  }
 }
 
 body {

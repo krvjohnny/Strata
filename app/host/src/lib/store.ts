@@ -694,9 +694,9 @@ function applyPrefs() {
   root.style.setProperty('--st-ui-glass', String(uiGlass));
   const chatT = Math.max(0, Math.min(1, (state.chatBgOpacity ?? 0) / 100));
   root.style.setProperty('--st-chat-opacity', String(1 - chatT));
-  // With a chat background picture set, the base colour under the chat column steps out of the way
-  // (a masked body::before layer in app.css leaves a hole exactly over the chat column), so the
-  // picture fades to the desktop on its own slider alone and the interface slider never weakens it.
+  // The chat background picture keeps the same base colour behind it as every other region of the
+  // interface, so all areas fade in step and none looks more transparent than the rest; the picture
+  // fades on its own slider (--st-chat-opacity) and the interface slider never weakens it twice.
   if (state.chatBackground) root.dataset.chatBg = 'true';
   else delete root.dataset.chatBg;
   // Brightness and contrast of the chat background picture, in CSS filter units (1 = unchanged).

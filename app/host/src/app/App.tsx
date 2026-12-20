@@ -37,29 +37,6 @@ function AppShell() {
     const rail = useStore((s) => s.rail);
     const ready = useStore((s) => s.ready);
     const setup = useStore((s) => s.setup);
-    // With a chat background picture the base layer keeps covering the window except a hole exactly over
-    // the conversation column, so a faded picture shows the desktop behind the window. The hole follows the
-    // column's live position (rail, panels, window resize) through CSS variables; without a picture the
-    // variables go away and the base covers everything again.
-    useEffect(() => {
-        const root = document.documentElement;
-        const set = (v: string, x: string) => root.style.setProperty(v, x);
-        const tick = () => {
-            if (root.dataset.chatBg !== 'true') { set('--st-hole-l', '0px'); set('--st-hole-t', '0px'); set('--st-hole-r', '0px'); set('--st-hole-b', '0px'); return; }
-            const el = document.getElementById('st-chatcol');
-            if (!el) { set('--st-hole-l', '0px'); set('--st-hole-t', '0px'); set('--st-hole-r', '0px'); set('--st-hole-b', '0px'); return; }
-            const r = el.getBoundingClientRect();
-            const zoom = parseFloat(getComputedStyle(root).zoom) || 1;
-            set('--st-hole-l', `${(r.left / zoom).toFixed(1)}px`);
-            set('--st-hole-t', `${(r.top / zoom).toFixed(1)}px`);
-            set('--st-hole-r', `${(r.right / zoom).toFixed(1)}px`);
-            set('--st-hole-b', `${(r.bottom / zoom).toFixed(1)}px`);
-        };
-        tick();
-        const id = window.setInterval(tick, 500);
-        window.addEventListener('resize', tick);
-        return () => { window.clearInterval(id); window.removeEventListener('resize', tick); };
-    }, []);
     const nativeVerKey = useNative(n => `${n?.available ? '1' : '0'}|${n?.version ?? ''}|${n?.installed?.engine?.version ?? ''}`);
     const [nativeAvail, nativeVer, nativeInstalledEngineVer] = nativeVerKey.split('|');
     const engineVersion = shownEngineVersion(
