@@ -144,6 +144,10 @@ export interface AppState {
   chatBgOpacity?: number;
   /** How see-through the interface glass is, in percent (0..100). 0 = the built-in look. */
   uiTransparency?: number;
+  /** Brightness of the chat background picture in percent (0..200). 100 = unchanged. */
+  chatBgBrightness?: number;
+  /** Contrast of the chat background picture in percent (0..200). 100 = unchanged. */
+  chatBgContrast?: number;
   paletteOpen: boolean;
   shortcutsOpen: boolean;
   settingsSection: 'Appearance' | 'Models' | 'Context and memory' | 'Tools' | 'Storage' | 'Engine' | 'About';
@@ -248,6 +252,10 @@ export interface Prefs {
   chatBlur?: number;
   chatBgOpacity?: number;
   uiTransparency?: number;
+  /** Brightness of the chat background picture in percent (0..200). 100 = unchanged. */
+  chatBgBrightness?: number;
+  /** Contrast of the chat background picture in percent (0..200). 100 = unchanged. */
+  chatBgContrast?: number;
   /** Average luminance (0..1) of the background image, cached so the text inversion applies on the first paint without recomputing. */
   chatBgLum?: number;
 }
@@ -384,6 +392,8 @@ function loadPrefs(): Prefs {
         chatBlur: Number.isFinite(Number(parsed.chatBlur)) ? Math.max(0, Math.min(24, Math.round(Number(parsed.chatBlur)))) : 0,
         chatBgOpacity: Number.isFinite(Number(parsed.chatBgOpacity)) ? Math.max(0, Math.min(100, Math.round(Number(parsed.chatBgOpacity)))) : 0,
         uiTransparency: Number.isFinite(Number(parsed.uiTransparency)) ? Math.max(0, Math.min(100, Math.round(Number(parsed.uiTransparency)))) : 0,
+        chatBgBrightness: Number.isFinite(Number(parsed.chatBgBrightness)) ? Math.max(0, Math.min(200, Math.round(Number(parsed.chatBgBrightness)))) : 100,
+        chatBgContrast: Number.isFinite(Number(parsed.chatBgContrast)) ? Math.max(0, Math.min(200, Math.round(Number(parsed.chatBgContrast)))) : 100,
         chatBgLum: typeof parsed.chatBgLum === 'number' && Number.isFinite(parsed.chatBgLum) && parsed.chatBgLum >= 0 && parsed.chatBgLum <= 1 ? parsed.chatBgLum : undefined,
       };
     } catch {
@@ -425,6 +435,8 @@ let state: AppState = {
   chatBlur: prefs.chatBlur ?? 0,
   chatBgOpacity: prefs.chatBgOpacity ?? 0,
   uiTransparency: prefs.uiTransparency ?? 0,
+  chatBgBrightness: prefs.chatBgBrightness ?? 100,
+  chatBgContrast: prefs.chatBgContrast ?? 100,
   contrast: prefs.contrast,
   rail: prefs.rail,
   focus: prefs.focus,
@@ -678,9 +690,20 @@ function applyPrefs() {
   // unchanged. The interface slider ramps on a smoothstep curve (t*t*(3-2t)): gentle at both ends and
   // steepest in the middle, so transparency grows gradually instead of jumping ahead of the slider.
   const uiT = Math.max(0, Math.min(1, (state.uiTransparency ?? 0) / 100));
-  root.style.setProperty('--st-ui-glass', String(1 - uiT * uiT * (3 - 2 * uiT)));
+  const uiGlass = 1 - uiT * uiT * (3 - 2 * uiT);
+  root.style.setProperty('--st-ui-glass', String(uiGlass));
   const chatT = Math.max(0, Math.min(1, (state.chatBgOpacity ?? 0) / 100));
   root.style.setProperty('--st-chat-opacity', String(1 - chatT));
+  // With a chat background picture set, the base colour under the chat column steps out of the way
+  // (a masked body::before layer in app.css leaves a hole exactly over the chat column), so the
+  // picture fades to the desktop on its own slider alone and the interface slider never weakens it.
+  if (state.chatBackground) root.dataset.chatBg = 'true';
+  else delete root.dataset.chatBg;
+  // Brightness and contrast of the chat background picture, in CSS filter units (1 = unchanged).
+  // They ride on the same layer as --st-chat-blur and --st-chat-opacity, so at 100% the picture is
+  // byte-identical to before.
+  root.style.setProperty('--st-chat-brightness', String(Math.max(0, Math.min(200, state.chatBgBrightness ?? 100)) / 100));
+  root.style.setProperty('--st-chat-contrast', String(Math.max(0, Math.min(200, state.chatBgContrast ?? 100)) / 100));
 
   applyUserTheme();
 }
@@ -790,7 +813,8 @@ const CHAT_BG_LAYER_CSS =
   '.chatcol{isolation:isolate}' +
   '.chatcol::before{content:"";position:absolute;inset:0;background-image:var(--st-chat-image);' +
   'background-size:cover;background-position:center;background-repeat:no-repeat;' +
-  'filter:blur(var(--st-chat-blur,0px));opacity:var(--st-chat-opacity,1);z-index:-1;pointer-events:none}';
+  'filter:blur(var(--st-chat-blur,0px)) brightness(var(--st-chat-brightness,1)) contrast(var(--st-chat-contrast,1));' +
+  'opacity:var(--st-chat-opacity,1);z-index:-1;pointer-events:none}';
 
 /** Average relative luminance (0..1) of an image data URL, sampled through a 24×24 canvas.
  *  Resolves null when the picture cannot be decoded. */
@@ -916,6 +940,9 @@ function savePrefs() {
     chatBlur: state.chatBlur || undefined,
     chatBgOpacity: state.chatBgOpacity || undefined,
     uiTransparency: state.uiTransparency || undefined,
+    // 100 is the neutral value, so only a changed value is saved (0 would survive `|| undefined`).
+    chatBgBrightness: state.chatBgBrightness === 100 ? undefined : state.chatBgBrightness,
+    chatBgContrast: state.chatBgContrast === 100 ? undefined : state.chatBgContrast,
     chatBgLum: state.chatBgLum,
   };
   // A picture too large to sit inline lives in IndexedDB; keep that copy in sync so replacing or
@@ -1001,6 +1028,16 @@ export function setChatBgOpacity(chatBgOpacity: number) {
 /** How see-through the interface glass is, in percent (clamped 0..100). 0 = the built-in look. */
 export function setUiTransparency(uiTransparency: number) {
   set({ uiTransparency: Number.isFinite(uiTransparency) ? Math.max(0, Math.min(100, Math.round(uiTransparency))) : 0 });
+  savePrefs();
+}
+/** Brightness of the chat background picture in percent (clamped 0..200). 100 = unchanged. */
+export function setChatBgBrightness(chatBgBrightness: number) {
+  set({ chatBgBrightness: Number.isFinite(chatBgBrightness) ? Math.max(0, Math.min(200, Math.round(chatBgBrightness))) : 100 });
+  savePrefs();
+}
+/** Contrast of the chat background picture in percent (clamped 0..200). 100 = unchanged. */
+export function setChatBgContrast(chatBgContrast: number) {
+  set({ chatBgContrast: Number.isFinite(chatBgContrast) ? Math.max(0, Math.min(200, Math.round(chatBgContrast))) : 100 });
   savePrefs();
 }
 

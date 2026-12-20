@@ -17,7 +17,7 @@ export function installDropGuard() {
 }
 
 /** The conversation column, with a calm highlight while something is dragged over it. */
-export function DropZone({ children, className }: { children: ReactNode; className?: string }) {
+export function DropZone({ children, className, id }: { children: ReactNode; className?: string; id?: string }) {
   const [over, setOver] = useState(false);
   const depth = useRef(0);
   // Linux and macOS: the app shell reports the drag and the drop (the page is not given the files there).
@@ -35,7 +35,7 @@ export function DropZone({ children, className }: { children: ReactNode; classNa
     window.addEventListener(NATIVE_DRAG_EVENT, drag); window.addEventListener(NATIVE_DROP_EVENT, drop);
     return () => { window.removeEventListener(NATIVE_DRAG_EVENT, drag); window.removeEventListener(NATIVE_DROP_EVENT, drop); };
   }, []);
-  return <div className={className} data-dropping={over || undefined}
+  return <div className={className} id={id} data-dropping={over || undefined}
     onDragEnter={e => { if (!hasFiles(e)) return; e.preventDefault(); depth.current++; setOver(true); }}
     onDragOver={e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
     onDragLeave={e => { if (!hasFiles(e)) return; depth.current = Math.max(0, depth.current - 1); if (!depth.current) setOver(false); }}

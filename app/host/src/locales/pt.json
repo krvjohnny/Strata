@@ -3715,4 +3715,9 @@
   "s9320": "Transparência do fundo do chat",
   "s9321": "O quanto menus, painéis e janelas popup são transparentes. 0% mantém o visual atual; afeta apenas o modo Translúcido.",
   "s9322": "O quanto a imagem de fundo do chat é transparente. 0% a mantém totalmente visível; a área de trabalho aparece conforme ela desvanece."
+,
+  "s9323": "Brilho do fundo do chat",
+  "s9324": "Contraste do fundo do chat",
+  "s9325": "Clarece ou escurece a imagem de fundo do chat. 100% a mantém inalterada; apenas a imagem é afetada.",
+  "s9326": "Reforça ou suaviza a diferença entre as áreas claras e escuras da imagem de fundo do chat. 100% a mantém inalterada."
 }

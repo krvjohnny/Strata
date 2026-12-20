@@ -3715,4 +3715,9 @@
   "s9320": "Transparenz des Chat-Hintergrunds",
   "s9321": "Wie durchsichtig Menüs, Panels und Pop-ups sind. 0% behält das aktuelle Aussehen; wirkt nur im Modus „Transparent“.",
   "s9322": "Wie durchsichtig das Hintergrundbild des Chats ist. 0% lässt es voll sichtbar; der Desktop scheint durch, während es verblassen."
+,
+  "s9323": "Helligkeit des Chat-Hintergrunds",
+  "s9324": "Kontrast des Chat-Hintergrunds",
+  "s9325": "Hellert oder dunkelt das Chat-Hintergrundbild ab. 100% lässt es unverändert; betroffen ist nur das Bild.",
+  "s9326": "Stärkt oder schwächt den Unterschied zwischen hellen und dunklen Bereichen des Chat-Hintergrundbildes. 100% lässt ihn unverändert."
 }

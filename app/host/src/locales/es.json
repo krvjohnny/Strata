@@ -3715,4 +3715,9 @@
   "s9320": "Transparencia del fondo del chat",
   "s9321": "Qué tan transparentes son menús, paneles y ventanas emergentes. El 0% mantiene el aspecto actual; solo afecta al modo Translúcido.",
   "s9322": "Qué tan transparente es la imagen de fondo del chat. El 0% la deja completamente visible; el escritorio se ve al desvanecerse."
+,
+  "s9323": "Brillo del fondo del chat",
+  "s9324": "Contraste del fondo del chat",
+  "s9325": "Aclara u oscurece la imagen de fondo del chat. El 100% la deja igual; solo se ve afectada la imagen.",
+  "s9326": "Refuerza o suaviza la diferencia entre las zonas claras y oscuras de la imagen de fondo del chat. El 100% la deja igual."
 }

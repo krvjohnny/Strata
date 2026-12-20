@@ -2727,9 +2727,10 @@ body {
 [data-transparency='opaque'] body {
   background-image: none;
 }
-/* The interface transparency slider fades the body's ambient wash together with its base colour, so the
-   page background keeps the base colour at 0% and nothing but the desktop shows at 100%. Reduced
-   transparency keeps the flat colour with no wash, exactly as above. */
+/* The base colour and its ambient wash fade with the interface transparency slider (--st-ui-glass), so the
+   page background keeps the base colour at 0% and nothing but the desktop shows at 100%. With a chat
+   background picture set the same paint lives on the masked body::before layer (app.css), which leaves the
+   chat column free of any base. Reduced transparency keeps the flat colour with no wash, exactly as above. */
 @media (prefers-reduced-transparency: no-preference) {
   :root:not([data-transparency='opaque']) body {
     background-color: color-mix(in srgb, var(--st-bg) calc(100% * var(--st-ui-glass, 1)), transparent);
@@ -2774,6 +2775,12 @@ html[data-rail-animating='true'] {
    interface transparency slider like every other base surface; Opaque mode keeps the flat colour. */
 :root:not([data-transparency='opaque']) .main {
   background: color-mix(in srgb, var(--st-stage-bg) calc(100% * var(--st-ui-glass, 1)), transparent);
+}
+/* With a chat background picture the base under the chat column is gone (masked body::before in app.css),
+   so the stage card must not put its own base back behind the picture: the card keeps its border, shadow
+   and the base behind the toolbar, and the chat column shows the desktop as its picture fades. */
+:root[data-chat-bg]:not([data-transparency='opaque']) .main {
+  background: none;
 }
 @media (min-width: 768px) {
   .app:not([data-focus='true']) > .main {

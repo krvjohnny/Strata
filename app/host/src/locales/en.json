@@ -3715,4 +3715,9 @@
   "s9320": "Chat background transparency",
   "s9321": "How see-through menus, panels and pop-ups are. 0% keeps the current look; only Translucent mode is affected.",
   "s9322": "How see-through the chat background picture is. 0% keeps it fully visible; the desktop shows through as it fades."
+,
+  "s9323": "Chat background brightness",
+  "s9324": "Chat background contrast",
+  "s9325": "Lightens or darkens the chat background picture. 100% keeps it unchanged; only the picture is affected.",
+  "s9326": "Strengthens or softens the difference between light and dark areas of the chat background picture. 100% keeps it unchanged."
 }

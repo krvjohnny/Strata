@@ -20,7 +20,7 @@ import { ContextOptimizerSetting } from '../components/ContextOptimizerSetting';
 import { RamReserveSetting } from '../components/RamReserveSetting';
 import { HelperLimitSetting } from '../components/HelperLimitSetting';
 import { ChatDefaultsSetting } from '../components/ChatDefaultsSetting';
-import { AccentColorSetting, ChatBackgroundSetting, ChatBgOpacitySetting, ChatBlurSetting, UiTransparencySetting } from '../components/AppearanceCustom';
+import { AccentColorSetting, ChatBackgroundSetting, ChatBgBrightnessSetting, ChatBgContrastSetting, ChatBgOpacitySetting, ChatBlurSetting, UiTransparencySetting } from '../components/AppearanceCustom';
 import { LANGUAGES } from '../lib/i18n';
 import { setLanguage, setWhileBusy } from '../lib/store';
 import { UserRulesSetting } from '../components/UserRules';
@@ -70,6 +70,8 @@ export function SettingsScreen() {
         { section: 'Reading & focus', label: 'Chat background', hint: 'Put an image (PNG, JPG or GIF, including animated) behind the conversation. The text stays on top and remains readable.', aliases: 'background wallpaper image picture chat custom png jpg gif photo', control: <ChatBackgroundSetting /> },
         { section: 'Reading & focus', label: 'Background blur', hint: 'Soften the background image so text stays easy to read. Works only while a background is set.', aliases: 'blur soft focus background image', control: <ChatBlurSetting /> },
         { section: 'Reading & focus', label: 'Chat background transparency', hint: 'How see-through the chat background picture is. 0% keeps it fully visible; the desktop shows through as it fades.', aliases: 'opacity fade image picture background transparent desktop', control: <ChatBgOpacitySetting /> },
+        { section: 'Reading & focus', label: 'Chat background brightness', hint: 'Lightens or darkens the chat background picture. 100% keeps it unchanged; only the picture is affected.', aliases: 'brightness light dark picture image background', control: <ChatBgBrightnessSetting /> },
+        { section: 'Reading & focus', label: 'Chat background contrast', hint: 'Strengthens or softens the difference between light and dark areas of the chat background picture. 100% keeps it unchanged.', aliases: 'contrast picture image background light dark', control: <ChatBgContrastSetting /> },
         { section: 'Reading & focus', label: 'Interface transparency', hint: 'How see-through menus, panels and pop-ups are. 0% keeps the current look; only Translucent mode is affected.', aliases: 'glass menu panels opacity transparent frosted desktop', control: <UiTransparencySetting /> },
         { section: 'Reading & focus', label: 'Reading size', hint: 'Conversation text size. Interface controls stay separate.', aliases: 'font text zoom', control: <label className="row"><input aria-label={tr("Reading text size")} type="range" className="st-slider" min={CONTENT_FONT_RANGE.min} max={CONTENT_FONT_RANGE.max} value={prefs.contentFontSize} onChange={e => setContentFontSize(Number(e.target.value))}/><output>{tr(prefs.contentFontSize)}{tr(" px")}</output></label> },
         { section: 'Reading & focus', label: 'Interface size', hint: 'Makes all text, buttons and menus in Strata larger or smaller.', aliases: 'zoom scale font text size bigger smaller 4k 90% 100% 110% 125% 150% 175% 200%', control: <Select value={String(prefs.uiScale)} ariaLabel={tr("Interface size")} options={UI_SCALES.map(v => ({ value: String(v), label: `${Math.round(v * 100)}%` }))} onChange={v => setUiScale(Number(v))}/> },

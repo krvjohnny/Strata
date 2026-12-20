@@ -1,7 +1,7 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { tr } from '../lib/i18n';
 import { Btn } from './ui';
-import { setAccent, setChatBackground, setChatBlur, setChatBgOpacity, setUiTransparency, useStore } from '../lib/store';
+import { setAccent, setChatBackground, setChatBlur, setChatBgBrightness, setChatBgContrast, setChatBgOpacity, setUiTransparency, useStore } from '../lib/store';
 
 /** Preset accent colours; the first one matches the built-in default green. */
 const PRESET_ACCENTS: { hex: string; label: string }[] = [
@@ -139,6 +139,54 @@ export function ChatBgOpacitySetting() {
         value={value}
         disabled={!bg}
         onChange={e => setChatBgOpacity(Number(e.target.value))}
+        style={{ flex: '1 1 auto', minWidth: 120 }}
+      />
+      <output style={{ minWidth: 46, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{value}%</output>
+    </div>
+  );
+}
+
+/** Chat background brightness: 100% is the picture as picked, lower darkens it, higher brightens it.
+ *  Only affects the chat while a background is set, so the slider is disabled otherwise. */
+export function ChatBgBrightnessSetting() {
+  const bg = useStore(s => s.chatBackground);
+  const value = useStore(s => s.chatBgBrightness ?? 100);
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <input
+        type="range"
+        className="st-slider"
+        min={0}
+        max={200}
+        step={1}
+        aria-label={tr('Chat background brightness')}
+        value={value}
+        disabled={!bg}
+        onChange={e => setChatBgBrightness(Number(e.target.value))}
+        style={{ flex: '1 1 auto', minWidth: 120 }}
+      />
+      <output style={{ minWidth: 46, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{value}%</output>
+    </div>
+  );
+}
+
+/** Chat background contrast: 100% is the picture as picked, lower flattens it, higher deepens it.
+ *  Only affects the chat while a background is set, so the slider is disabled otherwise. */
+export function ChatBgContrastSetting() {
+  const bg = useStore(s => s.chatBackground);
+  const value = useStore(s => s.chatBgContrast ?? 100);
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <input
+        type="range"
+        className="st-slider"
+        min={0}
+        max={200}
+        step={1}
+        aria-label={tr('Chat background contrast')}
+        value={value}
+        disabled={!bg}
+        onChange={e => setChatBgContrast(Number(e.target.value))}
         style={{ flex: '1 1 auto', minWidth: 120 }}
       />
       <output style={{ minWidth: 46, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{value}%</output>
