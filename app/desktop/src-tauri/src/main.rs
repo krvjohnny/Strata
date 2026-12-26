@@ -76,13 +76,46 @@ fn open_helper_window(app: &tauri::AppHandle, port: u16, session_id: &str, helpe
         .append_pair("helperWindow", "1")
         .append_pair("sessionId", session_id)
         .append_pair("helperId", helper_id);
-    WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title(title)
+        // The window is transparent so the page's base background (removed in Translucent mode, app.css) lets
+        // the desktop show through instead of a flat colour; Opaque mode paints over it, unchanged.
+        .transparent(true)
         .inner_size(680.0, 760.0)
-        .min_inner_size(420.0, 360.0)
-        .build()
-        .map_err(|e| e.to_string())?;
+        .min_inner_size(420.0, 360.0);
+    // Same browser arguments as the main window (see WEBVIEW_BROWSER_ARGS): the helper shows the same page, so its
+    // microphone has to work the same way, and webviews that share a data directory must share their arguments.
+    #[cfg(windows)]
+    let builder = builder.additional_browser_args(WEBVIEW_BROWSER_ARGS);
+    let window = builder.build().map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    set_acrylic_backdrop(&window);
     Ok(())
+}
+
+/// Windows 11: ask the compositor for an acrylic backdrop behind the window. The page's own
+/// backdrop-filter cannot blur what sits behind a transparent window — the desktop lives outside the
+/// webview — so the matte frost over the desktop comes from the system backdrop instead. Older Windows
+/// builds fail attribute 38 and keep the plain transparent window; Opaque mode paints its own base over
+/// whatever is behind, unchanged.
+#[cfg(windows)]
+fn set_acrylic_backdrop(window: &tauri::WebviewWindow) {
+    extern "system" {
+        fn DwmSetWindowAttribute(hwnd: *mut std::ffi::c_void, attr: u32, pv: *const u32, cb: u32) -> i32;
+    }
+    const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
+    const DWMSBT_TRANSIENTWINDOW: u32 = 3; // acrylic: frosted glass, the desktop shows through it blurred
+    if let Ok(hwnd) = window.hwnd() {
+        let value = DWMSBT_TRANSIENTWINDOW;
+        unsafe {
+            DwmSetWindowAttribute(
+                hwnd.0 as *mut std::ffi::c_void,
+                DWMWA_SYSTEMBACKDROP_TYPE,
+                &value as *const u32,
+                std::mem::size_of::<u32>() as u32,
+            );
+        }
+    }
 }
 
 /// The kill-on-close Job Object that holds everything this app starts (Windows). Its only handle is this process's,
@@ -1134,12 +1167,30 @@ fn devtools_wanted(value: Option<&str>) -> bool {
     value.map(str::trim) == Some("1")
 }
 
+/// The browser arguments every Strata webview is created with on Windows.
+///
+/// msSpeechRecognitionServiceUseCetoService (#9312): the WebView2 runtime's new speech service connects to
+/// wss://api.msedgeservices.com and is answered with 403 inside this shell, so the page's SpeechRecognition ends with
+/// a "network" error and dictation never starts. Disabling the feature sends recognition to the legacy Bing speech
+/// service, which works (measured in this shell on 0.2.30 with WebView2 159: recognition reaches onspeechstart and
+/// returns results, where before it died with the network error). The msWebOOUI, msPdfOOUI and msSmartScreenProtection
+/// entries are wry's own defaults: setting additional arguments replaces them instead of extending them, so they are
+/// repeated here. Every webview gets the same set, because webviews that share a data directory must share their
+/// browser arguments.
+#[cfg(windows)]
+const WEBVIEW_BROWSER_ARGS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,msSpeechRecognitionServiceUseCetoService";
+
 /// The one window, on the host's own origin so the page and its API share an origin exactly as the browser build does.
 #[cfg_attr(windows, allow(unused_variables))]
 fn open_window(app: &tauri::App, port: u16, shell_token: &str) -> Result<(), Box<dyn std::error::Error>> {
     let origin = format!("http://127.0.0.1:{port}");
     let url = origin.parse().expect("a valid loopback URL");
-    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url)).title("Strata").inner_size(1440.0, 920.0).min_inner_size(900.0, 600.0)
+    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url)).title("Strata")
+        // The window is transparent so the page's base background (removed in Translucent mode, app.css) lets
+        // the desktop show through instead of a flat colour; Opaque mode paints over it, unchanged.
+        .transparent(true)
+        .inner_size(1440.0, 920.0).min_inner_size(900.0, 600.0)
         .devtools(devtools_wanted(std::env::var("STRATA_DEVTOOLS").ok().as_deref()));
     // Dropping pictures on the chat (QA report 1, item 4). Windows: the shell's own file-drop handler is off, because with it on the system hands
     // the dropped file to the shell and the page never sees it; with it off the page gets ordinary drag and drop events (app/host DropZone), as
@@ -1147,6 +1198,9 @@ fn open_window(app: &tauri::App, port: u16, shell_token: &str) -> Result<(), Box
     // drop on (see drop_script and hand_over_drop below).
     #[cfg(windows)]
     let builder = builder.disable_drag_drop_handler();
+    // Windows: the Ceto speech service fix (#9312) and wry's own defaults, see WEBVIEW_BROWSER_ARGS above.
+    #[cfg(windows)]
+    let builder = builder.additional_browser_args(WEBVIEW_BROWSER_ARGS);
     // WebKitGTK (2.50 to 2.52 at least) dereferences a null pointer in AcceleratedBackingStore::update in its UI process when a page calls
     // document.startViewTransition (the web process asks the UI process to enter accelerated compositing, and the backing store is not
     // there). The page itself does not call it on that engine (app/host/src/lib/router.ts), and this line keeps any other script from doing
@@ -1157,6 +1211,8 @@ fn open_window(app: &tauri::App, port: u16, shell_token: &str) -> Result<(), Box
     );
     #[cfg_attr(windows, allow(unused_variables))]
     let window = builder.build()?;
+    #[cfg(windows)]
+    set_acrylic_backdrop(&window);
     #[cfg(not(windows))]
     {
         let target = window.clone();

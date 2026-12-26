@@ -2563,13 +2563,15 @@ button.composer-att__btn:hover {
   --st-ambient-cool: color-mix(in srgb, var(--st-info) 14%, transparent);
   --st-ambient-pearl: color-mix(in srgb, var(--st-focus) 8%, transparent);
 
-  --st-nav-material: color-mix(in srgb, var(--st-surface) 58%, transparent);
-  --st-nav-sheet-material: color-mix(in srgb, var(--st-surface) 80%, transparent);
-  --st-glass-bar: color-mix(in srgb, var(--st-stage-bg) 70%, transparent);
-  --st-glass-composer: color-mix(in srgb, var(--st-surface) 74%, transparent);
-  --st-glass-sheet: color-mix(in srgb, var(--st-stage-bg) 88%, transparent);
-  --st-glass-pop: color-mix(in srgb, var(--st-surface) 82%, transparent);
-  --st-glass-rim: color-mix(in srgb, var(--st-ink) 10%, transparent);
+  /* The interface transparency slider scales every glass alpha through --st-ui-glass (1 = the built-in
+     look; the store sets it, and an absent value leaves these exactly as before). */
+  --st-nav-material: color-mix(in srgb, var(--st-surface) calc(58% * var(--st-ui-glass, 1)), transparent);
+  --st-nav-sheet-material: color-mix(in srgb, var(--st-surface) calc(80% * var(--st-ui-glass, 1)), transparent);
+  --st-glass-bar: color-mix(in srgb, var(--st-stage-bg) calc(70% * var(--st-ui-glass, 1)), transparent);
+  --st-glass-composer: color-mix(in srgb, var(--st-surface) calc(74% * var(--st-ui-glass, 1)), transparent);
+  --st-glass-sheet: color-mix(in srgb, var(--st-stage-bg) calc(88% * var(--st-ui-glass, 1)), transparent);
+  --st-glass-pop: color-mix(in srgb, var(--st-surface) calc(82% * var(--st-ui-glass, 1)), transparent);
+  --st-glass-rim: color-mix(in srgb, var(--st-ink) calc(10% * var(--st-ui-glass, 1)), transparent);
 
   --st-specular: rgba(255, 255, 255, 0.72);
   --st-specular-soft: rgba(255, 255, 255, 0.46);
@@ -2631,13 +2633,13 @@ button.composer-att__btn:hover {
   --st-ambient-cool: color-mix(in srgb, var(--st-info) 13%, transparent);
   --st-ambient-pearl: color-mix(in srgb, var(--st-focus) 9%, transparent);
 
-  --st-nav-material: color-mix(in srgb, var(--st-surface) 48%, transparent);
-  --st-nav-sheet-material: color-mix(in srgb, var(--st-surface) 74%, transparent);
-  --st-glass-bar: color-mix(in srgb, var(--st-stage-bg) 62%, transparent);
-  --st-glass-composer: color-mix(in srgb, var(--st-surface) 66%, transparent);
-  --st-glass-sheet: color-mix(in srgb, var(--st-surface) 78%, transparent);
-  --st-glass-pop: color-mix(in srgb, var(--st-surface) 78%, transparent);
-  --st-glass-rim: rgba(255, 255, 255, 0.12);
+  --st-nav-material: color-mix(in srgb, var(--st-surface) calc(48% * var(--st-ui-glass, 1)), transparent);
+  --st-nav-sheet-material: color-mix(in srgb, var(--st-surface) calc(74% * var(--st-ui-glass, 1)), transparent);
+  --st-glass-bar: color-mix(in srgb, var(--st-stage-bg) calc(62% * var(--st-ui-glass, 1)), transparent);
+  --st-glass-composer: color-mix(in srgb, var(--st-surface) calc(66% * var(--st-ui-glass, 1)), transparent);
+  --st-glass-sheet: color-mix(in srgb, var(--st-surface) calc(78% * var(--st-ui-glass, 1)), transparent);
+  --st-glass-pop: color-mix(in srgb, var(--st-surface) calc(78% * var(--st-ui-glass, 1)), transparent);
+  --st-glass-rim: color-mix(in srgb, #ffffff calc(12% * var(--st-ui-glass, 1)), transparent);
 
   --st-specular: rgba(255, 255, 255, 0.13);
   --st-specular-soft: rgba(255, 255, 255, 0.07);
@@ -2725,6 +2727,18 @@ body {
 [data-transparency='opaque'] body {
   background-image: none;
 }
+/* The interface transparency slider fades the body's ambient wash together with its base colour, so the
+   page background keeps the base colour at 0% and nothing but the desktop shows at 100%. Reduced
+   transparency keeps the flat colour with no wash, exactly as above. */
+@media (prefers-reduced-transparency: no-preference) {
+  :root:not([data-transparency='opaque']) body {
+    background-color: color-mix(in srgb, var(--st-bg) calc(100% * var(--st-ui-glass, 1)), transparent);
+    background-image:
+      radial-gradient(64% 58% at 6% 8%, color-mix(in srgb, var(--st-ambient-warm) calc(100% * var(--st-ui-glass, 1)), transparent), transparent 68%),
+      radial-gradient(56% 54% at 4% 92%, color-mix(in srgb, var(--st-ambient-cool) calc(100% * var(--st-ui-glass, 1)), transparent), transparent 66%),
+      radial-gradient(52% 48% at 94% 10%, color-mix(in srgb, var(--st-ambient-pearl) calc(100% * var(--st-ui-glass, 1)), transparent), transparent 64%);
+  }
+}
 
 /* 2. Translucent Sidebar + Inset Elevated Main Stage */
 .app {
@@ -2756,6 +2770,12 @@ html[data-rail-animating='true'] {
   position: relative;
   background: var(--st-stage-bg);
 }
+/* The stage card — the margin around the chat window — keeps its base background and fades with the
+   interface transparency slider like every other base surface; Opaque mode keeps the flat colour. */
+:root:not([data-transparency='opaque']) .main {
+  background: color-mix(in srgb, var(--st-stage-bg) calc(100% * var(--st-ui-glass, 1)), transparent);
+}
+
 @media (min-width: 768px) {
   .app:not([data-focus='true']) > .main {
     margin: 8px 8px 8px 0;
@@ -6978,10 +6998,10 @@ input[type='checkbox']:checked,
 
 /* --- 10. Floating Inset Stage Gutter & Frosted Liquid Glass Top Headers --- */
 :root {
-  --st-glass-bar: color-mix(in srgb, var(--st-stage-bg) 68%, transparent);
+  --st-glass-bar: color-mix(in srgb, var(--st-stage-bg) calc(68% * var(--st-ui-glass, 1)), transparent);
 }
 [data-theme='dark'] {
-  --st-glass-bar: color-mix(in srgb, var(--st-stage-bg) 56%, transparent);
+  --st-glass-bar: color-mix(in srgb, var(--st-stage-bg) calc(56% * var(--st-ui-glass, 1)), transparent);
 }
 @media (prefers-reduced-transparency: reduce) {
   :root,
