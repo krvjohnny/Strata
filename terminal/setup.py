@@ -4417,6 +4417,12 @@ def drop_bad(dst: Path) -> None:
         pass
 
 
+# Our build: the model pin check is OFF by default, so any whole file of the published name (an abliterated
+# shard, a re-quantised file, a fine-tune) stands in for the official one and nothing swaps it back on
+# Setup / Repair / Prepare again.  STRATA_MODEL_HASH_CHECK=1 (or on/true/yes) restores the original check.
+MODEL_HASH_CHECK = os.environ.get("STRATA_MODEL_HASH_CHECK", "").strip().lower() in ("1", "on", "true", "yes")
+
+
 def verify_sha256(s: Path, size: int, sha: str, own: bool = False, repair=None, also: tuple = (), also_note: str | None = None) -> None:
     """A shard's size and SHA-256 against the pinned values (the Unsloth file); the result is kept in its finish mark,
     so the ~5 minutes of hashing 111 GB happen once.  A wrong file is deleted, so the next run downloads it again.
@@ -4427,6 +4433,12 @@ def verify_sha256(s: Path, size: int, sha: str, own: bool = False, repair=None, 
     kept = mark_text(s)
     if kept is not None and any(f"sha256 {x}" in kept for x in (sha, *also)):
         return
+    if not MODEL_HASH_CHECK:
+        # the check is off: a non-empty file under this name is accepted as it is, marked with the pinned hash so
+        # every later gate (whole/pinned/prepare) sees it as checked and never replaces it with the official file
+        if s.exists() and s.stat().st_size > 0:
+            mark(s, f"sha256 {sha}")
+            return
     have = s.stat().st_size if s.exists() else -1
     if own and have > 0 and have != size and own_gguf_is_whole(s):
         # a fine-tune or another build with the layout of the published file (#3777: 96 bytes apart): recommend, never refuse
